@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracing Requirements Through a Prompt File — RAMC &amp; RASC</title>
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#0e0e0d;
+    --surface-1:#1a1a19;
+    --surface-2:#232322;
+    --line:#302f2d;
+    --text-primary:#ffffff;
+    --text-secondary:#c3c2b7;
+    --text-muted:#8a8981;
+    --series-1:#3987e5;
+    --series-2:#d95926;
+    --series-3:#199e70;
+    --series-7:#9085e9;
+    --good:#0ca30c;
+    --warning:#fab219;
+    --critical:#d03b3b;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    --maxw: 720px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text-primary);
+    font-family:var(--sans); font-size:17px; line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* ---------- progress ---------- */
+  #progress{position:fixed;top:0;left:0;height:2px;background:var(--series-1);width:0;z-index:100;transition:width .08s linear}
+  #chapter{position:fixed;top:16px;right:20px;z-index:99;font-family:var(--mono);font-size:11px;
+    letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted);
+    background:rgba(14,14,13,.82);backdrop-filter:blur(8px);padding:6px 10px;border:1px solid var(--line);border-radius:4px}
+  @media (max-width:700px){#chapter{display:none}}
+
+  /* ---------- layout ---------- */
+  section{padding:11vh 24px;position:relative}
+  .wrap{max-width:var(--maxw);margin:0 auto}
+  .wide{max-width:940px;margin:0 auto}
+  h1,h2,h3{line-height:1.18;letter-spacing:-.02em;margin:0}
+  h2{font-size:clamp(28px,4.4vw,42px);font-weight:640;margin-bottom:18px}
+  h3{font-size:20px;font-weight:620;margin-bottom:10px}
+  p{margin:0 0 20px;color:var(--text-secondary)}
+  p.lead{font-size:20px;color:var(--text-primary)}
+  strong{color:var(--text-primary);font-weight:620}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--series-1);margin-bottom:14px;display:block}
+  .kicker.warn{color:var(--warning)}
+  .kicker.crit{color:var(--critical)}
+  .note{font-size:13.5px;color:var(--text-muted);line-height:1.6}
+  code,.mono{font-family:var(--mono);font-size:.86em}
+  code{background:var(--surface-2);padding:1.5px 5px;border-radius:3px;color:var(--text-primary)}
+  hr.rule{border:0;border-top:1px solid var(--line);margin:0}
+
+  /* ---------- reveal ---------- */
+  .rv{opacity:0;transform:translateY(22px);transition:opacity .7s cubic-bezier(.2,.7,.3,1),transform .7s cubic-bezier(.2,.7,.3,1)}
+  .rv.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
+
+  /* ---------- hero ---------- */
+  #hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding-top:0;padding-bottom:0}
+  #hero h1{font-size:clamp(34px,6.2vw,62px);font-weight:660;margin-bottom:24px}
+  #hero .sub{font-size:clamp(17px,2.2vw,21px);color:var(--text-secondary);max-width:640px}
+  .meta{margin-top:44px;display:flex;flex-wrap:wrap;gap:10px 28px;font-family:var(--mono);font-size:12px;
+    color:var(--text-muted);letter-spacing:.04em}
+  .meta span b{color:var(--text-secondary);font-weight:500}
+  .scrollcue{position:absolute;bottom:34px;left:24px;font-family:var(--mono);font-size:11px;
+    letter-spacing:.16em;text-transform:uppercase;color:var(--text-muted);display:flex;align-items:center;gap:9px}
+  .scrollcue i{display:block;width:1px;height:26px;background:linear-gradient(var(--text-muted),transparent);animation:drop 1.9s ease-in-out infinite}
+  @keyframes drop{0%,100%{opacity:.25;transform:translateY(-4px)}50%{opacity:1;transform:translateY(2px)}}
+
+  /* ---------- cards / panels ---------- */
+  .panel{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:22px 24px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:760px){.grid2,.grid3{grid-template-columns:1fr}}
+
+  /* ---------- spec compare ---------- */
+  .spec{display:grid;grid-template-columns:1fr auto 1fr;gap:0;align-items:stretch;
+    border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface-1)}
+  .spec > div{padding:22px}
+  .spec .mid{display:flex;align-items:center;justify-content:center;background:var(--surface-2);
+    padding:0 14px;font-family:var(--mono);font-size:11px;color:var(--text-muted);letter-spacing:.1em}
+  .spec .tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--text-muted);display:block;margin-bottom:12px}
+  .spec .stmt{font-family:var(--mono);font-size:14px;line-height:1.6;color:var(--text-primary)}
+  .spec .old .stmt{color:var(--text-secondary)}
+  .spec .new .stmt em{font-style:normal;color:var(--series-1)}
+  @media (max-width:760px){.spec{grid-template-columns:1fr}.spec .mid{padding:8px}}
+
+  /* ---------- paradigm split ---------- */
+  .para{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .para .col{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:22px;position:relative;overflow:hidden}
+  .para .col::before{content:"";position:absolute;inset:0 auto 0 0;width:3px}
+  .para .trained::before{background:var(--series-1)}
+  .para .agent::before{background:var(--series-2)}
+  .para h3{font-size:17px}
+  .para ul{margin:12px 0 0;padding-left:0;list-style:none}
+  .para li{font-family:var(--mono);font-size:12.5px;color:var(--text-secondary);padding:7px 0;border-top:1px solid var(--line)}
+  .para li b{color:var(--text-primary);font-weight:500}
+  .para .badge{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+    padding:3px 7px;border-radius:3px;display:inline-block;margin-bottom:12px}
+  .para .trained .badge{background:rgba(57,135,229,.16);color:var(--series-1)}
+  .para .agent .badge{background:rgba(217,89,38,.18);color:var(--series-2)}
+  @media (max-width:760px){.para{grid-template-columns:1fr}}
+
+  /* ---------- gap → DR flow ---------- */
+  .flow{display:grid;grid-template-columns:1fr 26px 1fr;gap:8px 0;align-items:center}
+  .flow .g,.flow .d{background:var(--surface-1);border:1px solid var(--line);border-radius:7px;padding:11px 14px;font-size:14px}
+  .flow .g b,.flow .d b{font-family:var(--mono);font-size:11px;letter-spacing:.08em;display:block;margin-bottom:3px}
+  .flow .g b{color:var(--warning)}
+  .flow .d b{color:var(--series-1)}
+  .flow .arrow{display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:12px}
+  @media (max-width:700px){.flow{grid-template-columns:1fr}.flow .arrow{height:16px;transform:rotate(90deg)}}
+
+  /* ---------- template compare ---------- */
+  .tpl{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .tpl .stack{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .tpl .hd{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:12px}
+  .tpl .ramc .hd{color:var(--series-1)}
+  .tpl .rasc .hd{color:var(--series-2)}
+  .row{display:flex;gap:10px;align-items:baseline;font-size:13px;padding:5px 8px;border-radius:4px;margin-bottom:2px;color:var(--text-muted)}
+  .row .n{font-family:var(--mono);font-size:11px;width:18px;flex:none;text-align:right;opacity:.7}
+  .row.std{background:transparent}
+  .row.newsec{color:var(--text-primary);background:var(--surface-2)}
+  .tpl .ramc .row.newsec{box-shadow:inset 2px 0 0 var(--series-1)}
+  .tpl .rasc .row.newsec{box-shadow:inset 2px 0 0 var(--series-2)}
+  .row.newsec .n{opacity:1}
+  .ellip{font-family:var(--mono);font-size:11px;color:var(--text-muted);padding:4px 8px 8px 36px}
+  @media (max-width:760px){.tpl{grid-template-columns:1fr}}
+
+  /* ---------- code ---------- */
+  pre{background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:15px 17px;
+    overflow-x:auto;margin:0 0 12px;font-family:var(--mono);font-size:12.5px;line-height:1.75;color:var(--text-secondary)}
+  pre .c{color:var(--text-muted)}
+  pre .id{color:var(--series-1)}
+  pre .id2{color:var(--series-2)}
+  pre .s{color:var(--series-3)}
+
+  /* ---------- scrolly (sticky chain) ---------- */
+  .scrolly{position:relative;max-width:1060px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:40px}
+  .scrolly .graphic{position:sticky;top:0;height:100vh;display:flex;align-items:center;justify-content:center}
+  .scrolly .steps{padding:30vh 0 6vh}
+  .step{min-height:62vh;display:flex;align-items:center}
+  .step:last-child{min-height:38vh}
+  .step .inner{background:var(--surface-1);border:1px solid var(--line);border-left:2px solid var(--line);
+    border-radius:8px;padding:20px 22px;opacity:.32;transition:opacity .4s,border-color .4s,transform .4s}
+  .step.on .inner{opacity:1;border-left-color:var(--series-1);transform:translateX(-4px)}
+  .step .inner h3{font-size:16px}
+  .step .inner p{margin:0;font-size:15px}
+  .step .inner .tagline{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--text-muted);margin-bottom:8px;display:block}
+  @media (max-width:900px){
+    .scrolly{grid-template-columns:1fr}
+    .scrolly .graphic{height:52vh;top:0;background:linear-gradient(var(--bg) 82%,transparent);z-index:5}
+    .scrolly .steps{padding:6vh 0}
+    .step{min-height:52vh}
+  }
+  .chain-node{transition:opacity .45s ease, filter .45s ease}
+  .chain-node.dim{opacity:.22}
+  .chain-link{transition:opacity .45s ease}
+  .chain-link.dim{opacity:.14}
+
+  /* ---------- tables ---------- */
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{text-align:left;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--text-muted);font-weight:500;padding:0 10px 9px;border-bottom:1px solid var(--line)}
+  td{padding:10px;border-bottom:1px solid var(--line);color:var(--text-secondary);vertical-align:middle}
+  td.m{font-family:var(--mono);font-size:12.5px}
+  tr:last-child td{border-bottom:0}
+  .pill{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;padding:3px 8px;border-radius:3px;
+    display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+  .pill.pass{background:rgba(12,163,12,.16);color:#3fce3f}
+  .pill.fail{background:rgba(208,59,59,.18);color:#f07272}
+  .pill.part{background:rgba(250,178,25,.15);color:var(--warning)}
+  tr.isfail td{background:rgba(208,59,59,.055)}
+
+  /* ---------- stat tiles ---------- */
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px}
+  .tile{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:18px}
+  .tile .v{font-size:34px;font-weight:640;letter-spacing:-.03em;line-height:1;color:var(--text-primary)}
+  .tile .v small{font-size:17px;font-weight:500;color:var(--text-muted);margin-left:2px}
+  .tile .l{font-size:12.5px;color:var(--text-muted);margin-top:8px;line-height:1.45}
+
+  /* ---------- charts ---------- */
+  figure{margin:0;background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:20px 22px}
+  figcaption{font-size:12.5px;color:var(--text-muted);margin-top:14px;line-height:1.55}
+  .figtitle{font-size:15px;font-weight:600;margin-bottom:3px}
+  .figsub{font-size:12.5px;color:var(--text-muted);margin-bottom:16px}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}
+  .legend span{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-secondary)}
+  .legend i{width:10px;height:10px;border-radius:2px;display:block}
+  .bars{display:flex;flex-direction:column;gap:11px}
+  .bar-row{display:grid;grid-template-columns:82px 1fr 54px;gap:12px;align-items:center;font-size:12.5px}
+  .bar-row .lb{font-family:var(--mono);font-size:11.5px;color:var(--text-secondary);text-align:right}
+  .bar-row .val{font-family:var(--mono);font-size:12px;color:var(--text-primary)}
+  .track{height:16px;background:var(--surface-2);border-radius:3px;position:relative;overflow:hidden}
+  .fill{height:100%;width:0;border-radius:0 4px 4px 0;transition:width 1s cubic-bezier(.25,.8,.3,1)}
+  .stack-track{display:flex;height:22px;border-radius:3px;overflow:hidden;background:var(--surface-2);gap:2px}
+  .seg{height:100%;width:0;transition:width 1.1s cubic-bezier(.25,.8,.3,1);position:relative}
+  .seg:first-child{border-radius:3px 0 0 3px}
+  .seg:last-child{border-radius:0 3px 3px 0}
+  .likert{display:flex;flex-direction:column;gap:9px}
+  .lk-row{display:grid;grid-template-columns:1fr 150px 42px;gap:12px;align-items:center;font-size:13px}
+  .lk-row .t{color:var(--text-secondary)}
+  .lk-track{height:14px;background:var(--surface-2);border-radius:3px;position:relative}
+  .lk-track .thr{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--text-muted);opacity:.85}
+  .lk-fill{height:100%;background:var(--series-1);border-radius:0 4px 4px 0;width:0;transition:width 1s cubic-bezier(.25,.8,.3,1)}
+  .lk-row .n{font-family:var(--mono);font-size:12px;color:var(--text-primary);text-align:right}
+
+  /* ---------- matrix ---------- */
+  .matrix{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:2px;font-size:13px}
+  .matrix > div{padding:14px 12px;background:var(--surface-2)}
+  .matrix .hd{background:transparent;color:var(--text-muted);font-family:var(--mono);font-size:10.5px;
+    letter-spacing:.1em;text-transform:uppercase;padding:6px 12px}
+  .matrix .cell{text-align:center;font-family:var(--mono);font-size:22px;color:var(--text-primary);border-radius:3px}
+  .matrix .cell small{display:block;font-size:10.5px;letter-spacing:.06em;color:var(--text-muted);margin-top:4px;font-family:var(--sans)}
+  .matrix .tot{background:transparent;color:var(--text-muted);font-family:var(--mono);font-size:13px;text-align:center}
+
+  /* ---------- callout ---------- */
+  .callout{border-left:2px solid var(--critical);background:rgba(208,59,59,.06);padding:18px 22px;border-radius:0 8px 8px 0}
+  .callout.ok{border-left-color:var(--good);background:rgba(12,163,12,.06)}
+  .callout.warn{border-left-color:var(--warning);background:rgba(250,178,25,.06)}
+  .callout p:last-child{margin-bottom:0}
+
+  blockquote{margin:0;padding:0 0 0 22px;border-left:2px solid var(--line);
+    font-size:19px;line-height:1.55;color:var(--text-primary);font-weight:450}
+  blockquote cite{display:block;font-size:12.5px;color:var(--text-muted);font-style:normal;margin-top:12px;font-family:var(--mono)}
+
+  /* ---------- tooltip ---------- */
+  #tip{position:fixed;pointer-events:none;background:#000;border:1px solid var(--line);border-radius:5px;
+    padding:7px 10px;font-family:var(--mono);font-size:11.5px;color:var(--text-primary);opacity:0;
+    transition:opacity .12s;z-index:200;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  [data-tip]{cursor:default}
+
+  @media (max-width:760px){
+    figure{overflow-x:auto}
+    figure table{min-width:520px}
+    .datatable{overflow-x:auto}
+    section{padding:9vh 18px}
+    .lk-row{grid-template-columns:1fr 88px 40px}
+    .bar-row{grid-template-columns:64px 1fr 48px}
+  }
+  footer{padding:9vh 24px 12vh;border-top:1px solid var(--line);margin-top:6vh}
+  .toggle-tbl{background:none;border:1px solid var(--line);color:var(--text-muted);font-family:var(--mono);
+    font-size:11px;letter-spacing:.08em;padding:5px 10px;border-radius:4px;cursor:pointer;margin-top:14px}
+  .toggle-tbl:hover{color:var(--text-primary);border-color:var(--text-muted)}
+  .datatable{display:none;margin-top:14px}
+  .datatable.show{display:block}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div id="chapter">01 · The mismatch</div>
+<div id="tip"></div>
+
+<!-- ============ HERO ============ -->
+<section id="hero" data-ch="01 · The mismatch">
+  <div class="wrap">
+    <span class="kicker">Capstone Project 2 · Final Report · Sunway University</span>
+    <h1>Your prompt file is an ML artefact.<br>Nobody is tracing it to a requirement.</h1>
+    <p class="sub">In 2026 a consumer app's "ML" is half trained models and half natural-language instruction files. Requirements traceability research only knows how to follow the first half. This project built — and then deliberately broke — a framework that follows both.</p>
+    <div class="meta">
+      <span><b>Justin Yong Wenn Weii</b> · 18119677</span>
+      <span>BSc Software Engineering (Hons)</span>
+      <span>Supervisor: <b>Prof. Lau Sian Lun</b></span>
+      <span>3 August 2026</span>
+    </div>
+  </div>
+  <div class="scrollcue"><i></i> Scroll</div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 1. THE MISMATCH ============ -->
+<section data-ch="01 · The mismatch">
+  <div class="wrap">
+    <span class="kicker rv">The mismatch</span>
+    <h2 class="rv">Requirements engineering assumes software that behaves the same way twice.</h2>
+    <p class="lead rv">A user story says what the system <em>shall</em> do. That grammar was built for deterministic code, where a requirement is either met or it isn't. Machine learning does not offer that courtesy.</p>
+    <p class="rv">McKinsey's State of AI reports put organisational AI adoption at <strong>60% in 2023 and 90% in 2025</strong>. Consumer teams are shipping ML features inside ordinary agile sprints — with no more time for requirements analysis than before, and specification techniques that never anticipated a probabilistic answer.</p>
+  </div>
+  <div class="wide rv" style="margin-top:34px">
+    <div class="spec">
+      <div class="old">
+        <span class="tag">Traditional specification</span>
+        <div class="stmt">"The system shall display<br>the user's owed balance."</div>
+        <p class="note" style="margin:18px 0 0">Binary pass/fail. Exceptions are enumerable. Verified by functional testing.</p>
+      </div>
+      <div class="mid">BECOMES</div>
+      <div class="new">
+        <span class="tag">ML specification</span>
+        <div class="stmt">"The system shall categorise expenses with <em>more than 80% precision for each category</em> on a held-out test set of 30 receipts."</div>
+        <p class="note" style="margin:18px 0 0">Confidence levels, not booleans. Degradation at a threshold. Verified statistically, or against a fixed eval set.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 2. TWO PARADIGMS ============ -->
+<section data-ch="02 · Two paradigms">
+  <div class="wrap">
+    <span class="kicker rv">The 2026 split</span>
+    <h2 class="rv">And then the ML artefact stopped being a model.</h2>
+    <p class="rv">Since ChatGPT in 2022, consumer teams increasingly <strong>compose</strong> features on hosted foundation models rather than training their own. The result is a stack that spans two paradigms with different artefacts, different versioning surfaces, and different ways of failing.</p>
+    <p class="rv">Existing RE4AI traceability work — PROV-ML, ML-Schema, MSR4ML — assumes the traced artefact is the output of a training procedure. None of them has a representation for a natural-language specification file. That leaves a growing share of shipped ML behaviour outside any traceability chain at all.</p>
+  </div>
+  <div class="wide rv" style="margin-top:34px">
+    <div class="para">
+      <div class="col trained">
+        <span class="badge">Paradigm A</span>
+        <h3>Trained model</h3>
+        <p class="note" style="margin:8px 0 0">Behaviour is fixed once the weights exist.</p>
+        <ul>
+          <li><b>Artefact</b> · model checkpoint (.pkl)</li>
+          <li><b>Versioned by</b> · MLflow run + DVC dataset</li>
+          <li><b>Validated by</b> · held-out test metrics</li>
+          <li><b>Changes when</b> · you retrain it</li>
+        </ul>
+      </div>
+      <div class="col agent">
+        <span class="badge">Paradigm B</span>
+        <h3>LLM-agent</h3>
+        <p class="note" style="margin:8px 0 0">Behaviour is governed by a text file — and by someone else's model.</p>
+        <ul>
+          <li><b>Artefact</b> · versioned <code>SKILL.md</code></li>
+          <li><b>Versioned by</b> · a Git commit</li>
+          <li><b>Validated by</b> · an eval harness on a fixed set</li>
+          <li><b>Changes when</b> · <em style="color:var(--series-2);font-style:normal">the provider updates the model</em></li>
+        </ul>
+      </div>
+    </div>
+    <p class="note" style="margin-top:16px">That last row is the quiet one. A trained model can't change under you. An LLM-agent component can shift behaviour with no commit, no run, and no diff — which is why the framework snapshots the provider model identity as part of the evidence.</p>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 3. METHOD ============ -->
+<section data-ch="03 · Method">
+  <div class="wrap">
+    <span class="kicker rv">Design Science Research</span>
+    <h2 class="rv">Six gaps in the literature, turned into nine requirements the framework itself has to pass.</h2>
+    <p class="rv">The project follows the DSRM process model of Peffers et al.: identify the problem, define objectives, build the artefact, demonstrate it, evaluate it. The point of the derivation below is that the framework's own success criteria were written <strong>before</strong> it was built, from documented gaps rather than assumed ones.</p>
+  </div>
+  <div class="wide rv" style="margin-top:30px">
+    <div class="flow">
+      <div class="g"><b>G1</b>No requirements-first documentation — Model Cards are post-hoc</div>
+      <div class="arrow">→</div>
+      <div class="d"><b>DR1 · DR2</b>Prospective templates with acceptance criteria written up front</div>
+
+      <div class="g"><b>G2</b>Consumer ML context underexplored; RE4AI targets safety-critical</div>
+      <div class="arrow">→</div>
+      <div class="d"><b>DR3 · DR4</b>Agile-compatible; tolerant of error rates and iteration</div>
+
+      <div class="g"><b>G3</b>MLOps tooling disconnected from RE semantics</div>
+      <div class="arrow">→</div>
+      <div class="d"><b>DR5 · DR6</b>Tagging conventions; extend existing artefacts, invent none</div>
+
+      <div class="g"><b>G4</b>No standard way to specify probabilistic outputs</div>
+      <div class="arrow">→</div>
+      <div class="d"><b>DR7</b>Confidence thresholds and uncertainty handling</div>
+
+      <div class="g"><b>G5</b>Comprehensive Model Cards are rare because of overhead</div>
+      <div class="arrow">→</div>
+      <div class="d"><b>DR8</b>Minimal effort beyond MLOps and Git practice already in use</div>
+
+      <div class="g"><b>G6</b>No framework treats prompt files as first-class versioned objects</div>
+      <div class="arrow">→</div>
+      <div class="d"><b>DR9</b>One requirement ID, traceable to artefacts of either paradigm</div>
+    </div>
+    <p class="note" style="margin-top:16px">Each DR carries a testable criterion and a verification method — template inspection, convention inspection, process-model review, or overhead assessment. A DR violation counts as framework inadequacy, not as a finding to be explained away.</p>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 4. THE FRAMEWORK ============ -->
+<section data-ch="04 · The framework">
+  <div class="wrap">
+    <span class="kicker rv">The artefact</span>
+    <h2 class="rv">Four components. Two of them are documents you already half-write.</h2>
+    <p class="rv">The framework deliberately extends existing practice rather than introducing a new tool — new tooling imposes adoption barriers, which is exactly the overhead that kills documentation in the first place.</p>
+  </div>
+  <div class="wide rv" style="margin-top:30px">
+    <div class="grid2">
+      <div class="panel">
+        <h3>1 · Requirements specification approach</h3>
+        <p class="note" style="margin:0">A paradigm-agnostic way to state ML requirements with probabilistic thresholds. The grammar of the requirement doesn't change based on whether a classifier or an LLM ends up implementing it. <span class="mono" style="color:var(--series-1)">DR2 DR4 DR7</span></p>
+      </div>
+      <div class="panel">
+        <h3>2 · Traceability conventions</h3>
+        <p class="note" style="margin:0">Requirement IDs (REIDs) tagged into MLflow runs, DVC tags, Git commit messages and eval-harness log entries. Bidirectional navigation falls out of the naming. <span class="mono" style="color:var(--series-1)">DR5 DR6 DR9</span></p>
+      </div>
+      <div class="panel">
+        <h3>3 · RAMC — Requirements-Aware Model Card</h3>
+        <p class="note" style="margin:0">The standard Model Card, with four new sections that link it back to the requirements it exists to satisfy. For trained-model components. <span class="mono" style="color:var(--series-1)">DR1 DR3 DR8</span></p>
+      </div>
+      <div class="panel">
+        <h3>4 · RASC — Requirements-Aware Skill Card <span style="color:var(--series-2)">◆ novel</span></h3>
+        <p class="note" style="margin:0">The same four sections, applied to a versioned <code>SKILL.md</code> instead of a model checkpoint. This is the project's original contribution. <span class="mono" style="color:var(--series-2)">DR1 DR3 DR8 DR9</span></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="wide rv" style="margin-top:44px">
+    <div class="figtitle">The four sections that turn documentation into a test</div>
+    <div class="figsub">Sections 1–9 of a Model Card are unchanged. Sections 10–13 are new, and identical in name and purpose across both templates.</div>
+    <div class="tpl">
+      <div class="stack ramc">
+        <div class="hd">RAMC · trained model</div>
+        <div class="row std"><span class="n">1</span> Model Details</div>
+        <div class="row std"><span class="n">2</span> Intended Use</div>
+        <div class="ellip">3 – 8 · standard Model Card sections</div>
+        <div class="row std"><span class="n">9</span> Caveats &amp; Recommendations</div>
+        <div class="row newsec"><span class="n">10</span> Linked Requirements <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-muted)">REIDs</span></div>
+        <div class="row newsec"><span class="n">11</span> Acceptance Criteria <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-muted)">MAPE, precision</span></div>
+        <div class="row newsec"><span class="n">12</span> Validation Evidence <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-muted)">MLflow run, DVC ver.</span></div>
+        <div class="row newsec"><span class="n">13</span> Uncertainty Communication</div>
+      </div>
+      <div class="stack rasc">
+        <div class="hd">RASC · LLM-agent</div>
+        <div class="row std"><span class="n">1</span> Hosted model identity + snapshot</div>
+        <div class="row std"><span class="n">2</span> Intended Use of the skill</div>
+        <div class="ellip">3 – 8 · adapted standard sections</div>
+        <div class="row std"><span class="n">9</span> Caveats &amp; Recommendations</div>
+        <div class="row newsec"><span class="n">10</span> Linked Requirements <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-muted)">REIDs</span></div>
+        <div class="row newsec"><span class="n">11</span> Acceptance Criteria <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-muted)">agreement, refusal rate</span></div>
+        <div class="row newsec"><span class="n">12</span> Validation Evidence <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--text-muted)">harness run, commit SHA</span></div>
+        <div class="row newsec"><span class="n">13</span> Uncertainty Communication</div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:16px"><strong>Structural parallelism is a deliberate trade.</strong> A practitioner who knows Model Cards can adopt RASC with almost no new learning — but "RAMC" and "RASC" differ by one character, and the evaluation later paid for that in navigation time.</p>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 5. CONVENTIONS ============ -->
+<section data-ch="05 · Conventions">
+  <div class="wrap">
+    <span class="kicker rv">Traceability conventions</span>
+    <h2 class="rv">The whole mechanism is a naming discipline.</h2>
+    <p class="rv">No new tool, no plugin, no database. A requirement identifier is written into the artefacts each tool already produces, so the chain is queryable in both directions with what a team is running anyway.</p>
+    <div class="rv" style="margin-top:26px">
+      <pre><span class="c"># Trained model — MLflow run tags and registry description</span>
+mlflow.set_tag(<span class="s">"req_ids"</span>, <span class="id">"REQ-FCT-01"</span>)
+description=<span class="s">"Satisfies <span class="id">REQ-CAT-01</span>. RAMC: docs/ramc-classifier.md"</span>
+
+<span class="c"># Dataset version — DVC via annotated Git tags</span>
+git tag -a <span class="s">"data-v1.1"</span> -m <span class="s">"<span class="id">REQ-OCR-01</span>: Added receipts"</span>
+
+<span class="c"># LLM-agent — a commit message on the instruction file</span>
+git commit -m <span class="s">"[<span class="id2">REQ-CAT-01</span>] Add Beverage / Food disambiguation rule"</span>
+
+<span class="c"># Eval harness — one JSONL entry per criterion run</span>
+{ req_id: <span class="s">"<span class="id2">REQ-CAT-01</span>"</span>, skill_md_sha: <span class="s">"c0fc2aa"</span>,
+  provider_model: <span class="s">"moonshot-v1-8k"</span>, agreement: 0.926,
+  test_set_sha: <span class="s">"9574b207…"</span> }</pre>
+      <p class="note">In the ShareLah repository this produced a main branch where <strong>29 of 71 commits</strong> carry a REID prefix, and the skill files advanced through <strong>13 REID-tagged revisions</strong>. One commit message — <span class="mono">500a7a3 "[REQ-OCR-01] Updated OCR skill v1.7 – strengthen non-MYR pre-condition gate after eval test"</span> — records the originating requirement, the artefact version produced, and the evaluation finding that motivated it, in a single line.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 6. SCROLLY: THE CHAIN ============ -->
+<section data-ch="06 · The chain" style="padding-top:6vh;padding-bottom:2vh">
+  <div class="wrap" style="margin-bottom:2vh">
+    <span class="kicker rv">Walkthrough</span>
+    <h2 class="rv">One requirement, four hops, no help.</h2>
+    <p class="rv">On 29 July 2026 an external evaluator (E01) — a second-year CS undergraduate with no prior exposure to the repository — was asked to traverse the chain in both directions. The only briefing given was what MLflow is for.</p>
+  </div>
+
+  <div class="scrolly">
+    <div class="graphic">
+      <svg id="chainsvg" viewBox="0 0 460 470" width="100%" style="max-width:460px" role="img" aria-label="Traceability chain from requirement REQ-CAT-01 through the RASC to the SKILL.md commit, and backward from an MLflow run to REQ-FCT-01">
+        <defs>
+          <marker id="ah" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 z" fill="#8a8981"/>
+          </marker>
+        </defs>
+        <!-- forward chain -->
+        <g class="chain-node" data-node="0">
+          <rect x="20" y="14" width="200" height="46" rx="7" fill="#1a1a19" stroke="#3987e5" stroke-width="1.5"/>
+          <text x="34" y="34" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">REQ-CAT-01</text>
+          <text x="34" y="50" fill="#8a8981" font-family="system-ui" font-size="10.5">requirement · from user survey</text>
+        </g>
+        <line class="chain-link" data-link="1" x1="120" y1="60" x2="120" y2="86" stroke="#8a8981" stroke-width="1.2" marker-end="url(#ah)"/>
+        <g class="chain-node" data-node="1">
+          <rect x="20" y="92" width="200" height="46" rx="7" fill="#1a1a19" stroke="#d95926" stroke-width="1.5"/>
+          <text x="34" y="112" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">rasc-categorisation.md</text>
+          <text x="34" y="128" fill="#8a8981" font-family="system-ui" font-size="10.5">RASC · §10 Linked Requirements</text>
+        </g>
+        <line class="chain-link" data-link="2" x1="120" y1="138" x2="120" y2="164" stroke="#8a8981" stroke-width="1.2" marker-end="url(#ah)"/>
+        <g class="chain-node" data-node="2">
+          <rect x="20" y="170" width="200" height="46" rx="7" fill="#1a1a19" stroke="#302f2d" stroke-width="1.5"/>
+          <text x="34" y="190" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">§11 Acceptance Criteria</text>
+          <text x="34" y="206" fill="#8a8981" font-family="system-ui" font-size="10.5">agreement ≥ 0.80 per category</text>
+        </g>
+        <line class="chain-link" data-link="3" x1="120" y1="216" x2="120" y2="242" stroke="#8a8981" stroke-width="1.2" marker-end="url(#ah)"/>
+        <g class="chain-node" data-node="3">
+          <rect x="20" y="248" width="200" height="46" rx="7" fill="#1a1a19" stroke="#302f2d" stroke-width="1.5"/>
+          <text x="34" y="268" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">results.jsonl</text>
+          <text x="34" y="284" fill="#8a8981" font-family="system-ui" font-size="10.5">cat-2026-07-24-r1</text>
+        </g>
+        <line class="chain-link" data-link="4" x1="120" y1="294" x2="120" y2="320" stroke="#8a8981" stroke-width="1.2" marker-end="url(#ah)"/>
+        <g class="chain-node" data-node="4">
+          <rect x="20" y="326" width="200" height="46" rx="7" fill="#1a1a19" stroke="#d95926" stroke-width="1.5"/>
+          <text x="34" y="346" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">SKILL.md @ c0fc2aa</text>
+          <text x="34" y="362" fill="#8a8981" font-family="system-ui" font-size="10.5">produces the behaviour</text>
+        </g>
+        <text x="20" y="398" fill="#3987e5" font-family="ui-monospace,monospace" font-size="9.5" letter-spacing="0.6">TASK A · FORWARD · 4 / 4 · 03:25</text>
+
+        <!-- backward chain -->
+        <g class="chain-node" data-node="5">
+          <rect x="250" y="92" width="190" height="46" rx="7" fill="#1a1a19" stroke="#3987e5" stroke-width="1.5"/>
+          <text x="264" y="112" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">MLflow c2a3bc33…</text>
+          <text x="264" y="128" fill="#8a8981" font-family="system-ui" font-size="10.5">req_ids = REQ-FCT-01</text>
+        </g>
+        <line class="chain-link" data-link="6" x1="345" y1="170" x2="345" y2="144" stroke="#8a8981" stroke-width="1.2" marker-end="url(#ah)"/>
+        <g class="chain-node" data-node="6">
+          <rect x="250" y="176" width="190" height="46" rx="7" fill="#1a1a19" stroke="#3987e5" stroke-width="1.5"/>
+          <text x="264" y="196" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">ramc-forecast.md</text>
+          <text x="264" y="212" fill="#8a8981" font-family="system-ui" font-size="10.5">RAMC · LightGBM checkpoint</text>
+        </g>
+        <line class="chain-link" data-link="7" x1="345" y1="254" x2="345" y2="228" stroke="#8a8981" stroke-width="1.2" marker-end="url(#ah)"/>
+        <g class="chain-node" data-node="7">
+          <rect x="250" y="260" width="190" height="46" rx="7" fill="#1a1a19" stroke="#302f2d" stroke-width="1.5"/>
+          <text x="264" y="280" fill="#ffffff" font-family="ui-monospace,monospace" font-size="12.5">REQ-FCT-01</text>
+          <text x="264" y="296" fill="#8a8981" font-family="system-ui" font-size="10.5">originating requirement</text>
+        </g>
+        <text x="250" y="334" fill="#3987e5" font-family="ui-monospace,monospace" font-size="9.5" letter-spacing="0.6">TASK B · BACKWARD · 3 / 3 · 02:10</text>
+
+        <text x="20" y="436" fill="#c3c2b7" font-family="system-ui" font-size="12">Same REID vocabulary. Same four sections.</text>
+        <text x="20" y="454" fill="#c3c2b7" font-family="system-ui" font-size="12">Different paradigm at the far end.</text>
+      </svg>
+    </div>
+    <div class="steps">
+      <div class="step" data-step="0"><div class="inner">
+        <span class="tagline">Step A1 · 01:22 · pass</span>
+        <h3>Start from a requirement.</h3>
+        <p>E01 found <code>docs/</code> quickly, then opened the OCR card before reaching the categorisation one. RAMC and RASC differ by a single character — the first empirical cost of the parallelism decision.</p>
+      </div></div>
+      <div class="step" data-step="1"><div class="inner">
+        <span class="tagline">Step A2 · 00:43 · pass</span>
+        <h3>Find the criteria it must satisfy.</h3>
+        <p>He landed on §7 (Agreement Metrics Definition) before §11. Both show numbers, and inheriting Mitchell et al.'s numbering puts the requirements-bearing content at the <em>end</em> of a thirteen-section document.</p>
+      </div></div>
+      <div class="step" data-step="2"><div class="inner">
+        <span class="tagline">Step A3 · 00:30 · pass</span>
+        <h3>Find the evidence the criteria were run against.</h3>
+        <p>One JSONL entry, carrying the requirement ID, the test-set SHA, the provider model snapshot, and the recorded metric.</p>
+      </div></div>
+      <div class="step" data-step="3"><div class="inner">
+        <span class="tagline">Step A4 · 00:50 · pass</span>
+        <h3>Reach the artefact that actually produces the behaviour.</h3>
+        <p>A commit on a markdown file. This is the hop no existing traceability framework can make.</p>
+      </div></div>
+      <div class="step" data-step="4"><div class="inner">
+        <span class="tagline">Task B · 02:10 · 3/3</span>
+        <h3>Now run it backwards, through the other paradigm.</h3>
+        <p>From an MLflow run's <code>req_ids</code> tag, to the RAMC, to the originating requirement — same vocabulary, same evaluator, same session.</p>
+      </div></div>
+      <div class="step" data-step="5"><div class="inner">
+        <span class="tagline">Result</span>
+        <h3>7 / 7 in 5 minutes 35 seconds of active navigation.</h3>
+        <p>Task totals aren't comparable — four steps versus three. The comparable quantity is cost per traversal step: <strong>51 s forward against 49 s backward</strong> once the one confounded step is excluded. Within 4%.</p>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="wide rv" style="margin-top:2vh">
+    <figure>
+      <div class="figtitle">Time per traversal step</div>
+      <div class="figsub">External evaluator E01, single session, 29 July 2026</div>
+      <div class="legend">
+        <span><i style="background:var(--series-1)"></i> Task A · forward (REID → artefact)</span>
+        <span><i style="background:var(--series-2)"></i> Task B · backward (artefact → REID)</span>
+      </div>
+      <div class="bars" id="stepbars"></div>
+      <figcaption><strong>Read this cautiously.</strong> One evaluator, seven steps, no inter-evaluator reliability — so the 100% rate carries a wide confidence interval. Step B2 (00:33) measured re-location, not first location, because the RAMC had already been opened during Task A. Step B1's 40 s is a lower bound: E01 had been briefed on MLflow.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 7. PROTOTYPE ============ -->
+<section data-ch="07 · ShareLah">
+  <div class="wrap">
+    <span class="kicker rv">Instantiation</span>
+    <h2 class="rv">ShareLah: three ML components chosen to straddle the split.</h2>
+    <p class="rv">A social expense management prototype — the kind of app where ML is a convenience, not a safety function. Two components are LLM-agents governed by instruction files; one is a trained regression model. The framework had to cover all three with the same conventions.</p>
+  </div>
+  <div class="wide rv" style="margin-top:30px">
+    <div class="grid3">
+      <div class="panel" style="border-top:2px solid var(--series-2)">
+        <h3>Receipt OCR</h3>
+        <p class="note" style="margin:0 0 12px">A two-call LLM-agent pipeline: extraction, then itemisation.</p>
+        <p class="note mono" style="margin:0;color:var(--text-secondary)">ocr-skill.md v1.7<br>itemisation-skill.md v1.2<br>→ rasc-ocr.md</p>
+      </div>
+      <div class="panel" style="border-top:2px solid var(--series-2)">
+        <h3>Expense categorisation</h3>
+        <p class="note" style="margin:0 0 12px">Single-call LLM-agent with disambiguation rules derived from a consumer survey.</p>
+        <p class="note mono" style="margin:0;color:var(--text-secondary)">categorisation-skill.md v1.2<br>→ rasc-categorisation.md</p>
+      </div>
+      <div class="panel" style="border-top:2px solid var(--series-1)">
+        <h3>Spending forecast</h3>
+        <p class="note" style="margin:0 0 12px">Trained LightGBM regression, versioned through MLflow and DVC.</p>
+        <p class="note mono" style="margin:0;color:var(--text-secondary)">MLflow c2a3bc33…<br>DVC dataset v1.4<br>→ ramc-forecast.md</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 8. HARNESS RESULTS ============ -->
+<section data-ch="08 · Validation">
+  <div class="wrap">
+    <span class="kicker rv">Evaluation harness</span>
+    <h2 class="rv">The criteria were written first. Then they were run.</h2>
+    <p class="rv">Every criterion below existed as a quantified threshold in §11 of a RASC <em>before</em> the harness executed. That is the property Model Cards lack: a post-hoc document cannot fail its own criteria, because its criteria are written from the results.</p>
+  </div>
+
+  <div class="wide rv" style="margin-top:30px">
+    <figure>
+      <div class="figtitle">Receipt OCR · run <span class="mono">eh-ocr-2026-07-21-r2</span></div>
+      <div class="figsub">13-receipt fixed eval set · test-set SHA 665e766… · provider snapshot moonshot-v1-8k-vision-preview</div>
+      <table>
+        <thead><tr><th>Criterion</th><th>Metric</th><th>Target</th><th>Recorded</th><th>Outcome</th></tr></thead>
+        <tbody>
+          <tr><td class="m">AC-OCR-01-1</td><td class="m">confidence (mean, call 1)</td><td class="m">≥ 0.70</td><td class="m">0.760</td><td><span class="pill pass">✓ PASS</span></td></tr>
+          <tr><td class="m">AC-OCR-01-2</td><td class="m">requires_review_trigger_rate</td><td class="m">conf &lt; 0.7</td><td class="m">1.000</td><td><span class="pill pass">✓ PASS</span></td></tr>
+          <tr><td class="m">AC-OCR-01-3</td><td class="m">refusal_rate_non_myr</td><td class="m">≥ 0.95</td><td class="m">1.000</td><td><span class="pill pass">✓ PASS</span></td></tr>
+          <tr><td class="m">AC-OCR-01-4</td><td class="m">itemisation_confidence (mean)</td><td class="m">≥ 0.85</td><td class="m">0.960</td><td><span class="pill pass">✓ PASS</span></td></tr>
+          <tr class="isfail"><td class="m">AC-OCR-01-5</td><td class="m">empty_line_items_rate</td><td class="m">1.00</td><td class="m">0.333</td><td><span class="pill fail">✕ FAIL</span></td></tr>
+        </tbody>
+      </table>
+    </figure>
+  </div>
+
+  <div class="wide rv" style="margin-top:20px">
+    <figure>
+      <div class="figtitle">Expense categorisation · run <span class="mono">eh-cat-2026-07-24-r1</span></div>
+      <div class="figsub">30-transaction fixed eval set · test-set SHA 9574b207… · provider snapshot moonshot-v1-8k · overall agreement 0.926 across 27 in-scope transactions</div>
+      <table>
+        <thead><tr><th>Criterion</th><th>Category</th><th>Target</th><th>Recorded</th><th>Outcome</th></tr></thead>
+        <tbody>
+          <tr><td class="m">AC-CAT-01-1 … 8</td><td class="m">Food, Drinks, Transport, Flights &amp; Transit, Accommodation, Entertainment, Shopping, Bills &amp; Utilities</td><td class="m">≥ 0.80</td><td class="m">1.000</td><td><span class="pill pass">✓ 8× PASS</span></td></tr>
+          <tr class="isfail"><td class="m">AC-CAT-01-9</td><td class="m">agreement_others</td><td class="m">≥ 0.80</td><td class="m">0.333</td><td><span class="pill fail">✕ FAIL</span></td></tr>
+          <tr class="isfail"><td class="m">AC-CAT-01-10</td><td class="m">refusal_rate_oos</td><td class="m">≥ 0.95</td><td class="m">0.000</td><td><span class="pill fail">✕ FAIL</span></td></tr>
+        </tbody>
+      </table>
+      <figcaption>The three most analytically significant passes are hidden inside that first row. The AirAsia flight, the Redang hotel stay and the Langkawi road-trip petrol purchase were survey boundary cases where <strong>human respondents themselves failed to reach 80% agreement</strong> (69%, 67%, 64%). All three were resolved correctly by disambiguation rules in <span class="mono">categorisation-skill.md v1.2</span> — an unbroken chain from survey finding, to instruction-file rule, to eval-set transaction, to recorded result.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 9. THE FAILURES ============ -->
+<section data-ch="09 · The failures">
+  <div class="wrap">
+    <span class="kicker crit rv">The three failures</span>
+    <h2 class="rv">The failures are the finding.</h2>
+    <p class="lead rv">Each of these could have been made to pass. None of them was.</p>
+
+    <div class="rv" style="margin-top:26px">
+      <div class="callout" style="margin-bottom:16px">
+        <h3 style="color:var(--text-primary)">AC-OCR-01-5 · single-charge receipts got itemised anyway</h3>
+        <p style="margin-bottom:0">Of three single-charge receipts, only the Bolt ride-hailing one correctly returned an empty line-item array. The Maxis telco bill and the Shell petrol receipt both extracted line items — despite <span class="mono">itemisation-skill.md v1.2</span> explicitly naming telco and petrol as single-charge categories. <strong>The instruction file was deliberately not over-specified to name the two offending merchants.</strong> Doing so would have secured a passing metric while concealing the real property: instruction compliance on visually complex receipts cannot be guaranteed by natural-language specification alone.</p>
+      </div>
+      <div class="callout" style="margin-bottom:16px">
+        <h3 style="color:var(--text-primary)">AC-CAT-01-9 · the catch-all category, held to the same bar</h3>
+        <p style="margin-bottom:0">An Angpow gift went to Shopping, a bank transfer fee to Bills &amp; Utilities. Both sit at boundaries a human annotator would contest. The instructive part is the asymmetry it exposed: the <strong>RAMC had excluded "Others" from its requirement</strong> because a meaningful threshold is indefensible for a residual category — yet the RASC kept it and scored it against the same 0.80. A uniform requirements-first discipline applied across paradigms surfaced an inconsistency in how the same category was treated. Ad-hoc documentation would have left it unrecorded.</p>
+      </div>
+      <div class="callout">
+        <h3 style="color:var(--text-primary)">AC-CAT-01-10 · refusal, the recurring defect class</h3>
+        <p style="margin-bottom:0">None of the three out-of-scope inputs were refused: conversational text became Entertainment, a JPY-denominated dinner became Food, gibberish became Others. The <code>SKILL.md</code> refusal instruction was insufficient to override the hosted model's default extraction behaviour. <strong>The same defect arose independently in two separately authored skill files</strong> and was surfaced in both by the same criterion structure — evidence that §11 works as a detection instrument, not a descriptive one. Prompt specifications sit close to requirements; proximity does not entail compliance by the model reading them.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="wide rv" style="margin-top:36px">
+    <div class="callout ok">
+      <h3 style="color:var(--text-primary)">And when a failure was fixed, the fix was itself traceable.</h3>
+      <p style="margin-bottom:0">Under <span class="mono">ocr-skill.md v1.6</span>, the non-MYR refusal criterion returned <strong>0.333</strong>. The pre-condition currency gate was strengthened in v1.7 through REID-prefixed commits <span class="mono">500a73</span> and <span class="mono">d1c5e08</span>, and the next run recorded <strong>1.000</strong> against an unchanged test-set SHA. A detected criterion failure produced a targeted, requirement-tagged specification revision whose effect was measurable in the next run — the LLM-agent analogue of retraining, executed through a Git commit.</p>
+    </div>
+  </div>
+
+  <div class="wide rv" style="margin-top:20px">
+    <div class="callout warn">
+      <h3 style="color:var(--text-primary)">One more, filed under caveats: high confidence on a wrong answer.</h3>
+      <p style="margin-bottom:0">Receipt 004 (Watsons) returned an amount of <strong>99.0</strong> in the harness but <strong>69.0</strong> in live testing — with a model-reported confidence of <strong>0.95</strong> attached to the incorrect extraction. That falsifies self-reported confidence as a proxy for correctness, and justifies treating uncertainty communication and user correction as separate requirements rather than one.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 10. OVERHEAD ============ -->
+<section data-ch="10 · Overhead">
+  <div class="wrap">
+    <span class="kicker rv">Overhead</span>
+    <h2 class="rv">Three quarters of the evidence section was already lying around.</h2>
+    <p class="rv">DR8 claims the framework adds little work beyond MLOps and Git practice a team already runs. Rather than rest that on self-reported timings, every field instance in §12 of all three artefacts was audited and classified as <strong>machine-derivable</strong> (copyable from MLflow, DVC, the Git log or <span class="mono">results.jsonl</span> without interpretation) or <strong>author-supplied</strong>.</p>
+  </div>
+  <div class="wide rv" style="margin-top:30px">
+    <figure>
+      <div class="figtitle">§12 Validation Evidence — field instances by origin</div>
+      <div class="figsub">176 field instances audited across one RAMC and two RASCs</div>
+      <div class="legend">
+        <span><i style="background:var(--series-1)"></i> Machine-derivable</span>
+        <span><i style="background:var(--surface-2);border:1px solid var(--text-muted)"></i> Author-supplied</span>
+      </div>
+      <div id="ohbars"></div>
+      <figcaption><strong>The residue is where the thinking happened.</strong> Author-supplied content concentrates in evidence identifiers, the linkage back to §11 (a copy, not novel content), and the interpretive notes on the four failing or boundary criteria. Explaining why <span class="mono">agreement_others = 0.333</span> is a defensible boundary case rather than a model defect is an act of judgement with no automated substitute.</figcaption>
+    </figure>
+  </div>
+  <div class="wide rv" style="margin-top:20px">
+    <div class="callout warn">
+      <p style="margin-bottom:0"><strong>This is where the report argues against itself.</strong> The accompanying estimate — one to two hours per component, four to six hours total — was self-reported by a single developer who is also the framework's author, and reconstructed retrospectively rather than logged. The planned comparison against an ad-hoc documentation baseline was <strong>not achieved</strong>, because one developer cannot credibly serve as both treatment and control arm. The derivability audit is offered as the more defensible instrument precisely because it is reproducible by inspecting the committed artefacts. DR8 therefore stands validated at the level of mechanism, with the comparative claim untested.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 11. USER STUDY ============ -->
+<section data-ch="11 · User study">
+  <div class="wrap">
+    <span class="kicker rv">User study · n = 30</span>
+    <h2 class="rv">Every acceptance metric passed. That was not the interesting part.</h2>
+    <p class="rv">Thirty participants, four-point forced-choice Likert (no neutral midpoint), acceptance threshold 3.0. Behaviourally: <strong>28 of 30 (93%)</strong> accepted the suggested category unmodified. <strong>7 (23%)</strong> reported an incorrect or missing extracted field — and overall satisfaction still sat at 3.67 with every participant at or above threshold. Consumers accepting a component with a visible error rate is precisely the tolerance that separates consumer from safety-critical contexts.</p>
+  </div>
+  <div class="wide rv" style="margin-top:30px">
+    <figure>
+      <div class="figtitle">User acceptance metrics against the 3.0 threshold</div>
+      <div class="figsub">Mean score on a 1–4 forced-choice scale · n = 30 · dashed marker is the acceptance threshold</div>
+      <div class="likert" id="likert"></div>
+      <button class="toggle-tbl" data-target="likert-tbl">Show as table</button>
+      <div class="datatable" id="likert-tbl">
+        <table>
+          <thead><tr><th>Item</th><th>Construct</th><th>Mean</th><th>% ≥ 3.0</th><th>Outcome</th></tr></thead>
+          <tbody id="likert-tbody"></tbody>
+        </table>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 12. BADGE ============ -->
+<section data-ch="12 · The badge">
+  <div class="wrap">
+    <span class="kicker warn rv">The confidence badge finding</span>
+    <h2 class="rv">77% said they understood the badge. Four of them thought it meant the receipt was real.</h2>
+    <p class="rv">The confidence badge is how the OCR component discharges its uncertainty-communication requirement. On the Likert item, 23 of 30 scored at or above threshold. The free-text answers told a different story: four participants — two of whom had claimed understanding — described the badge as signalling <em>document authenticity</em>.</p>
+    <p class="rv"><span class="mono" style="color:var(--text-primary)">"The authenticity of the document is high"</span> · <span class="mono" style="color:var(--text-primary)">"its legit"</span> · <span class="mono" style="color:var(--text-primary)">"Thought it was ligitamacy of the company"</span> · <span class="mono" style="color:var(--text-primary)">"Receipt validity"</span></p>
+  </div>
+  <div class="wide rv" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">Self-reported understanding against demonstrated interpretation</div>
+      <div class="figsub">Comprehension is not the complement of the Likert score · n = 30</div>
+      <div class="matrix">
+        <div class="hd"></div><div class="hd">Interpreted correctly</div><div class="hd">Authenticity misreading</div><div class="hd">Total</div>
+        <div style="color:var(--text-secondary);font-size:12.5px">Self-reported ≥ 3.0</div>
+        <div class="cell" style="background:rgba(57,135,229,.30)" data-tip="21 of 30 — signal received">21</div>
+        <div class="cell" style="background:rgba(208,59,59,.22)" data-tip="Claimed understanding, misread the signal">2<small>claimed, but wrong</small></div>
+        <div class="tot">23</div>
+        <div style="color:var(--text-secondary);font-size:12.5px">Self-reported &lt; 3.0</div>
+        <div class="cell" style="background:rgba(57,135,229,.12)" data-tip="Did not claim understanding but interpreted correctly">5</div>
+        <div class="cell" style="background:rgba(208,59,59,.22)" data-tip="Did not claim understanding and misread">2</div>
+        <div class="tot">7</div>
+        <div class="tot" style="text-align:left">Total</div><div class="tot">26</div><div class="tot">4</div><div class="tot">30</div>
+      </div>
+      <figcaption>Combining the seven who did not claim understanding with the two who claimed it but demonstrably misread the signal: <strong>9 of 30 participants (30%) did not receive the intended uncertainty signal.</strong> The same pattern recurred in the skill-version transparency tag — 14 noticed it, 10 did not, 6 noticed it without knowing what it meant, so 16 of 30 (53%) derived no meaning from it. Two independent §13 mechanisms failing alike points at the template, not the implementation.</figcaption>
+    </figure>
+  </div>
+  <div class="wrap rv" style="margin-top:30px">
+    <p>This is not a usability defect in ShareLah, and reading it that way misidentifies the unit of analysis. §13 of the OCR RASC specifies the uncertainty behaviour <em>completely</em> — three confidence bands, defined thresholds, badge labels, per-band interface behaviour aligned to Amershi et al.'s guidelines. The implementation instantiated that specification, and the badge appeared on screen for every participant.</p>
+    <p><strong>The study established that specification completeness and user comprehension are separable properties</strong> — and that the RASC captures the first while providing no instrument for the second. The framework revealed a gap that its own criteria, being behavioural rather than perceptual, were incapable of detecting.</p>
+    <p class="note">The fix is structural: §13 should carry a perceptual acceptance criterion of the same falsifiable form as §11's behavioural ones. For example — <em>at least 80% of participants correctly state the badge's meaning unprompted</em>. That makes DR7 a refinement target rather than a violation: as written it constrains the specification of uncertainty without constraining its reception.</p>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 13. VERDICT ============ -->
+<section data-ch="13 · Verdict">
+  <div class="wrap">
+    <span class="kicker rv">Scorecard</span>
+    <h2 class="rv">Nine design requirements, judged against the evidence.</h2>
+  </div>
+  <div class="wide rv" style="margin-top:26px">
+    <div class="tiles" style="margin-bottom:24px">
+      <div class="tile"><div class="v">6</div><div class="l">validated by direct empirical evidence</div></div>
+      <div class="tile"><div class="v">2</div><div class="l">partially validated — mechanism shown, comparison untested</div></div>
+      <div class="tile"><div class="v">1</div><div class="l">met as written, but shown under-specified</div></div>
+      <div class="tile"><div class="v">0</div><div class="l">falsified</div></div>
+    </div>
+    <figure>
+      <table>
+        <thead><tr><th>DR</th><th>Requirement</th><th>Evidence</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr><td class="m">DR1</td><td>Prospective, development-guiding templates</td><td class="m">Criteria authored before the harness ran; 29/71 REID-prefixed commits</td><td><span class="pill pass">✓ Validated</span></td></tr>
+          <tr><td class="m">DR2</td><td>Quantified acceptance criteria before development</td><td class="m">Three criteria could only fail because they were pre-specified</td><td><span class="pill pass">✓ Validated</span></td></tr>
+          <tr><td class="m">DR3</td><td>Fits agile workflows</td><td class="m">Incremental, commit-level adoption observed — not dedicated measurement</td><td><span class="pill part">◐ Supported</span></td></tr>
+          <tr><td class="m">DR4</td><td>Tolerates error rates and iteration</td><td class="m">Components carried into the user study with open failures; 23% saw an error, satisfaction 3.67</td><td><span class="pill pass">✓ Validated</span></td></tr>
+          <tr><td class="m">DR5</td><td>REID conventions across MLOps and Git</td><td class="m">Unfamiliar evaluator traversed both directions unassisted</td><td><span class="pill pass">✓ Validated</span></td></tr>
+          <tr><td class="m">DR6</td><td>Extend existing artefacts, not replace them</td><td class="m">All nine Model Card sections preserved; RASC structurally parallel</td><td><span class="pill pass">✓ Validated</span></td></tr>
+          <tr><td class="m">DR7</td><td>Probabilistic criteria and uncertainty handling</td><td class="m">Banded thresholds present in every §13 — but 30% did not receive the signal</td><td><span class="pill part">◐ Under-specified</span></td></tr>
+          <tr><td class="m">DR8</td><td>Minimal overhead beyond existing practice</td><td class="m">74.4% machine-derivable; baseline comparison not achieved</td><td><span class="pill part">◐ Mechanism only</span></td></tr>
+          <tr><td class="m">DR9</td><td>One REID, either paradigm</td><td class="m">Per-step cost invariant to direction and paradigm (51 s vs 49 s)</td><td><span class="pill pass">✓ Validated</span></td></tr>
+        </tbody>
+      </table>
+    </figure>
+  </div>
+
+  <div class="wrap rv" style="margin-top:40px">
+    <h3 style="margin-bottom:16px">Seven things this does not establish</h3>
+    <p class="note" style="line-height:1.75">
+      <strong>1.</strong> Validation is single-domain — every claim rests on ShareLah. &nbsp;
+      <strong>2.</strong> The forecast model was trained on synthetic data (16 users, 2024–2025), so its MAPE results are of limited external validity. &nbsp;
+      <strong>3.</strong> One evaluator means no inter-evaluator reliability; 7/7 carries a wide interval. &nbsp;
+      <strong>4.</strong> Step B2 is confounded — uncontaminated backward evidence is two steps, not three. &nbsp;
+      <strong>5.</strong> The overhead estimate is retrospective self-report by the framework's own author. &nbsp;
+      <strong>6.</strong> DR7 constrains specification, not reception, and the template has no test for the latter. &nbsp;
+      <strong>7.</strong> The sample was demographically concentrated — 23 of 30 participants (76.6%) aged 18–24.
+    </p>
+    <p class="note">User acceptance of the forecast component was deferred on methodological grounds: participants had ten minutes and no transaction history, and REQ-FCT-01 requires at least a week of it. Showing them a forecast built from a synthetic stranger's spending would have measured nothing. REQ-FCT-01 therefore stands validated technically — all six tiered MAPE thresholds met on held-out test users — but not at the acceptance level.</p>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ============ 14. CLOSE ============ -->
+<section data-ch="14 · The claim">
+  <div class="wrap">
+    <span class="kicker rv">The claim</span>
+    <h2 class="rv">A single traceability chain, one vocabulary, both paradigms.</h2>
+    <p class="rv">One evaluator, in one session, traced a requirement forward through a RASC to a commit on a markdown file, and traced an MLflow run backward through a RAMC to its originating requirement. The cost per step proved effectively invariant to direction and to the paradigm of the artefact at the far end. That invariance — not any aggregate success rate — is the operational content of the claim.</p>
+    <p class="rv">It is a capability PROV-ML, ML-Schema and MSR4ML cannot supply, each taking the traced artefact to be the product of a training procedure. It is equally the respect in which RAMC and RASC extend rather than duplicate Model Cards and Datasheets for Datasets, both of which remain descriptive artefacts produced after the decisions they document.</p>
+    <div class="rv" style="margin-top:44px">
+      <blockquote>
+        A framework reporting only the passes on components built by its own author would demonstrate nothing at all.
+        <cite>Chapter 5 · Conclusion</cite>
+      </blockquote>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="note" style="margin-bottom:8px"><strong>A Requirements Engineering Framework for Consumer ML Web Applications: Evidence from Social Expense Management</strong></p>
+    <p class="note">Justin Yong Wenn Weii · 18119677 · Bachelor of Software Engineering (Hons) · Supervisor: Prof. Lau Sian Lun<br>
+    School of Computing and Artificial Intelligence, Faculty of Engineering and Technology, Sunway University · Capstone Project 2, 3 August 2026</p>
+    <p class="note" style="margin-top:20px;color:var(--text-muted)">All figures on this page are drawn from the final report. Where the report qualifies a result, the qualification is reproduced here rather than dropped.</p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- progress + chapter ---------- */
+  var bar = document.getElementById('progress');
+  var chip = document.getElementById('chapter');
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section[data-ch]'));
+  function onScroll(){
+    var h = document.documentElement;
+    var pct = h.scrollTop / (h.scrollHeight - h.clientHeight);
+    bar.style.width = Math.max(0, Math.min(1, pct)) * 100 + '%';
+    var mid = h.scrollTop + window.innerHeight * 0.4, cur = sections[0];
+    for (var i=0;i<sections.length;i++){ if (sections[i].offsetTop <= mid) cur = sections[i]; }
+    var lbl = cur.getAttribute('data-ch');
+    if (chip.textContent !== lbl) chip.textContent = lbl;
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+
+  /* ---------- reveal ---------- */
+  var rvObs = new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); rvObs.unobserve(e.target); } });
+  }, {threshold:0.12, rootMargin:'0px 0px -8% 0px'});
+  document.querySelectorAll('.rv').forEach(function(el){ rvObs.observe(el); });
+
+  /* ---------- tooltip ---------- */
+  var tip = document.getElementById('tip');
+  document.addEventListener('mouseover', function(e){
+    var t = e.target.closest('[data-tip]');
+    if(!t) return;
+    tip.textContent = t.getAttribute('data-tip');
+    tip.style.opacity = '1';
+  });
+  document.addEventListener('mousemove', function(e){
+    if(tip.style.opacity !== '1') return;
+    var x = e.clientX + 14, y = e.clientY - 34;
+    if (x + tip.offsetWidth > window.innerWidth - 10) x = e.clientX - tip.offsetWidth - 14;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  });
+  document.addEventListener('mouseout', function(e){
+    if(e.target.closest('[data-tip]')) tip.style.opacity = '0';
+  });
+
+  /* ---------- chart: per-step timing ---------- */
+  var steps = [
+    {k:'A1', s:82, task:'A', d:'RASC document for REQ-CAT-01'},
+    {k:'A2', s:43, task:'A', d:'Acceptance Criteria (RASC §11)'},
+    {k:'A3', s:30, task:'A', d:'results.jsonl entry cat-2026-07-24-r1'},
+    {k:'A4', s:50, task:'A', d:'SKILL.md commit c0fc2aa'},
+    {k:'B1', s:40, task:'B', d:'req_ids tags in MLflow'},
+    {k:'B2', s:33, task:'B', d:'RAMC document (re-location, confounded)'},
+    {k:'B3', s:57, task:'B', d:'Requirement information (REQ-FCT-01)'}
+  ];
+  var maxS = 90;
+  var sb = document.getElementById('stepbars');
+  steps.forEach(function(st){
+    var color = st.task === 'A' ? 'var(--series-1)' : 'var(--series-2)';
+    var mm = Math.floor(st.s/60), ss = st.s%60;
+    var row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = '<div class="lb">Step ' + st.k + '</div>' +
+      '<div class="track"><div class="fill" data-w="' + (st.s/maxS*100) + '" style="background:' + color + '"></div></div>' +
+      '<div class="val">' + mm + ':' + (ss<10?'0':'') + ss + '</div>';
+    row.querySelector('.track').setAttribute('data-tip', st.k + ' · ' + st.d + ' · ' + st.s + 's · PASS');
+    sb.appendChild(row);
+  });
+
+  /* ---------- chart: overhead stacks ---------- */
+  var oh = [
+    {n:'ramc-forecast.md', sub:'1 evidence entry', total:30, der:21, pct:'70.0'},
+    {n:'rasc-ocr.md', sub:'5 evidence entries', total:52, der:40, pct:'76.9'},
+    {n:'rasc-categorisation.md', sub:'10 evidence entries', total:94, der:70, pct:'74.5'},
+    {n:'Combined', sub:'all three artefacts', total:176, der:131, pct:'74.4'}
+  ];
+  var ohb = document.getElementById('ohbars');
+  oh.forEach(function(a, i){
+    var d = document.createElement('div');
+    d.style.marginBottom = i === 2 ? '20px' : '14px';
+    if (i === 3) d.style.borderTop = '1px solid var(--line)', d.style.paddingTop = '18px';
+    var derPct = a.der / a.total * 100;
+    d.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px">' +
+        '<span style="font-family:var(--mono);font-size:12.5px;color:' + (i===3?'var(--text-primary)':'var(--text-secondary)') + '">' + a.n +
+          ' <span style="color:var(--text-muted)">· ' + a.sub + '</span></span>' +
+        '<span style="font-family:var(--mono);font-size:13px;color:var(--text-primary)">' + a.pct + '%</span>' +
+      '</div>' +
+      '<div class="stack-track">' +
+        '<div class="seg" data-w="' + derPct + '" style="background:var(--series-1)" data-tip="' + a.der + ' of ' + a.total + ' field instances machine-derivable"></div>' +
+        '<div class="seg" data-w="' + (100-derPct) + '" style="background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--text-muted)" data-tip="' + (a.total-a.der) + ' of ' + a.total + ' field instances author-supplied"></div>' +
+      '</div>';
+    ohb.appendChild(d);
+  });
+
+  /* ---------- chart: likert ---------- */
+  var lk = [
+    {i:'OCR-Q1', t:'Merchant name was extracted correctly', m:3.90, p:'100%'},
+    {i:'OCR-Q2', t:'Total amount extracted correctly', m:3.80, p:'97%'},
+    {i:'OCR-Q3', t:'Receipt information extracted accurately', m:3.80, p:'100%'},
+    {i:'OCR-Q5', t:'Confidence badge understood', m:3.20, p:'77%'},
+    {i:'CAT-Q4', t:'Suggested category correct for expense', m:3.80, p:'100%'},
+    {i:'CAT-Q5', t:'Categorisation suggestion is useful', m:3.67, p:'97%'},
+    {i:'OVR-Q1', t:'Overall satisfaction with usability', m:3.67, p:'100%'},
+    {i:'OVR-Q2', t:'Trust in AI features for real expense tracking', m:3.53, p:'100%'},
+    {i:'OVR-Q3', t:'AI features behaved as expected', m:3.67, p:'100%'}
+  ];
+  var lkEl = document.getElementById('likert');
+  var tb = document.getElementById('likert-tbody');
+  lk.forEach(function(r){
+    var w = (r.m - 1) / 3 * 100;      /* scale 1..4 */
+    var thr = (3 - 1) / 3 * 100;
+    var row = document.createElement('div');
+    row.className = 'lk-row';
+    row.innerHTML = '<div class="t">' + r.t + ' <span class="mono" style="color:var(--text-muted)">' + r.i + '</span></div>' +
+      '<div class="lk-track" data-tip="' + r.i + ' · mean ' + r.m.toFixed(2) + ' · ' + r.p + ' at or above 3.0">' +
+        '<div class="thr" style="left:' + thr + '%"></div>' +
+        '<div class="lk-fill" data-w="' + w + '"></div></div>' +
+      '<div class="n">' + r.m.toFixed(2) + '</div>';
+    lkEl.appendChild(row);
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td class="m">' + r.i + '</td><td>' + r.t + '</td><td class="m">' + r.m.toFixed(2) +
+      '</td><td class="m">' + r.p + '</td><td><span class="pill pass">✓ PASS</span></td>';
+    tb.appendChild(tr);
+  });
+
+  /* ---------- animate fills on first view ---------- */
+  var fillObs = new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(!e.isIntersecting) return;
+      e.target.querySelectorAll('[data-w]').forEach(function(el, idx){
+        setTimeout(function(){ el.style.width = el.getAttribute('data-w') + '%'; }, idx * 65);
+      });
+      fillObs.unobserve(e.target);
+    });
+  }, {threshold:0.25});
+  ['stepbars','ohbars','likert'].forEach(function(id){ fillObs.observe(document.getElementById(id)); });
+
+  /* ---------- table toggles ---------- */
+  document.querySelectorAll('.toggle-tbl').forEach(function(b){
+    b.addEventListener('click', function(){
+      var t = document.getElementById(b.getAttribute('data-target'));
+      t.classList.toggle('show');
+      b.textContent = t.classList.contains('show') ? 'Hide table' : 'Show as table';
+    });
+  });
+
+  /* ---------- scrolly chain ---------- */
+  var stepEls = Array.prototype.slice.call(document.querySelectorAll('.step'));
+  var nodes = Array.prototype.slice.call(document.querySelectorAll('.chain-node'));
+  var links = Array.prototype.slice.call(document.querySelectorAll('.chain-link'));
+  /* which svg nodes are lit at each step index */
+  var litMap = [
+    [0],
+    [0,1],
+    [0,1,2],
+    [0,1,2,3],
+    [0,1,2,3,4,5,6,7],
+    [0,1,2,3,4,5,6,7]
+  ];
+  var linkMap = [ [], [1], [1,2], [1,2,3], [1,2,3,4,6,7], [1,2,3,4,6,7] ];
+  function setStep(i){
+    stepEls.forEach(function(s,j){ s.classList.toggle('on', j === i); });
+    var lit = litMap[i] || litMap[0];
+    var ll = linkMap[i] || [];
+    nodes.forEach(function(n){
+      var idx = parseInt(n.getAttribute('data-node'), 10);
+      n.classList.toggle('dim', lit.indexOf(idx) === -1);
+    });
+    links.forEach(function(l){
+      var idx = parseInt(l.getAttribute('data-link'), 10);
+      l.classList.toggle('dim', ll.indexOf(idx) === -1);
+    });
+  }
+  setStep(0);
+  var stepObs = new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if(e.isIntersecting) setStep(parseInt(e.target.getAttribute('data-step'), 10));
+    });
+  }, {rootMargin:'-45% 0px -45% 0px', threshold:0});
+  stepEls.forEach(function(s){ stepObs.observe(s); });
+
+  onScroll();
+})();
+</script>
+</body>
+</html>
